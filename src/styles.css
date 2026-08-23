@@ -1,0 +1,746 @@
+:root {
+  /* Отступы полей страницы: ими пользуются и подписи, и слои поверх страницы. */
+  --page-pad-x: 20px;
+  --page-pad-y: 20px;
+  /* Размеры окон режима руки: по ним же считается положение подсказки над ними. */
+  --hand-preview-width: 130px;
+  --hand-preview-gap: 8px;
+  --hand-preview-height: calc(var(--hand-preview-width) / 1.45);
+  /* Геометрия кольца: по ней же выставляются подписи на средней линии.
+     Шаг между кадрами = 2R·sin(180°/28) = 9.18vmin, диагональ кадра 7.5vmin,
+     поэтому кадры нигде не пересекаются. */
+  --photo-ring-radius: 41vmin;
+  --photo-width: 4vmin;
+  --photo-height: 5.3vmin;
+  /* Вступление идёт по шагам: надписи проявляются по центру, боковые гаснут,
+     имя уходит наверх и только потом проступают данные кадра и кольцо. */
+  --intro-appear: 1200ms;
+  --intro-fade: 900ms;
+  --intro-handoff: 4300ms;
+  --ring-reveal-start: 4.5s;
+  color-scheme: dark;
+  background: #000;
+  color: #fff;
+  font-family:
+    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  min-height: 100%;
+  margin: 0;
+  background: #000;
+}
+
+html {
+  /* Мобильные браузеры сами увеличивают текст в узких блоках. В подписях каждая
+     буква лежит в собственном узком слоте, поэтому её раздувало иначе, чем эталон,
+     и буквы разъезжались. Отключаем автоувеличение. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  overflow-x: hidden;
+}
+
+.text-roll {
+  --text-roll-duration: 360ms;
+  --text-roll-ease: cubic-bezier(0.76, 0, 0.24, 1);
+  --text-roll-line-height: 1em;
+  --text-roll-delay: 0ms;
+  --text-roll-width: auto;
+  position: relative;
+  display: inline-block;
+  width: var(--text-roll-width);
+  height: var(--text-roll-line-height);
+  line-height: var(--text-roll-line-height);
+  vertical-align: top;
+  white-space: nowrap;
+  color: inherit;
+}
+
+.text-roll__measure {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: max-content;
+  line-height: var(--text-roll-line-height);
+  white-space: pre;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.text-roll__stage {
+  position: absolute;
+  inset: 0;
+  display: block;
+  height: var(--text-roll-line-height);
+  line-height: var(--text-roll-line-height);
+  white-space: pre;
+}
+
+.text-roll__slot {
+  --text-roll-char-width: auto;
+  --text-roll-char-x: 0px;
+  --text-roll-slot-delay: 0ms;
+  position: absolute;
+  top: 0;
+  left: var(--text-roll-char-x);
+  display: block;
+  width: var(--text-roll-char-width);
+  height: var(--text-roll-line-height);
+  line-height: var(--text-roll-line-height);
+  overflow: hidden;
+  white-space: pre;
+  vertical-align: top;
+}
+
+.text-roll__glyph {
+  display: block;
+  width: max-content;
+  color: inherit;
+  line-height: inherit;
+  will-change: transform;
+}
+
+.text-roll__slot--old .text-roll__glyph {
+  transform: translate3d(0, 0, 0);
+}
+
+.text-roll__slot--new.text-roll__slot--up .text-roll__glyph {
+  transform: translate3d(0, 105%, 0);
+}
+
+.text-roll__slot--new.text-roll__slot--down .text-roll__glyph {
+  transform: translate3d(0, -105%, 0);
+}
+
+.text-roll.is-active .text-roll__slot--old.text-roll__slot--up .text-roll__glyph,
+.text-roll.is-hoverable:hover .text-roll__slot--old.text-roll__slot--up .text-roll__glyph,
+.text-roll.is-hoverable:focus-visible .text-roll__slot--old.text-roll__slot--up .text-roll__glyph {
+  animation: text-roll-old-up var(--text-roll-duration) var(--text-roll-ease) forwards;
+  animation-delay: calc(var(--text-roll-delay) + var(--text-roll-slot-delay));
+}
+
+.text-roll.is-active .text-roll__slot--new.text-roll__slot--up .text-roll__glyph,
+.text-roll.is-hoverable:hover .text-roll__slot--new.text-roll__slot--up .text-roll__glyph,
+.text-roll.is-hoverable:focus-visible .text-roll__slot--new.text-roll__slot--up .text-roll__glyph {
+  animation: text-roll-new-up var(--text-roll-duration) var(--text-roll-ease) forwards;
+  animation-delay: calc(var(--text-roll-delay) + var(--text-roll-slot-delay));
+}
+
+.text-roll.is-active .text-roll__slot--old.text-roll__slot--down .text-roll__glyph,
+.text-roll.is-hoverable:hover .text-roll__slot--old.text-roll__slot--down .text-roll__glyph,
+.text-roll.is-hoverable:focus-visible .text-roll__slot--old.text-roll__slot--down .text-roll__glyph {
+  animation: text-roll-old-down var(--text-roll-duration) var(--text-roll-ease) forwards;
+  animation-delay: calc(var(--text-roll-delay) + var(--text-roll-slot-delay));
+}
+
+.text-roll.is-active .text-roll__slot--new.text-roll__slot--down .text-roll__glyph,
+.text-roll.is-hoverable:hover .text-roll__slot--new.text-roll__slot--down .text-roll__glyph,
+.text-roll.is-hoverable:focus-visible .text-roll__slot--new.text-roll__slot--down .text-roll__glyph {
+  animation: text-roll-new-down var(--text-roll-duration) var(--text-roll-ease) forwards;
+  animation-delay: calc(var(--text-roll-delay) + var(--text-roll-slot-delay));
+}
+
+.photographer-page {
+  position: relative;
+  min-height: 100dvh;
+  overflow: hidden;
+  background: #000;
+  color: #fff;
+  font-family:
+    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: normal;
+  letter-spacing: 0;
+}
+
+.photo-gallery {
+  /* Ширина кадра ленты: половина экрана, как в референсе. */
+  --photo-strip-width: 50vw;
+  /* Затемнение ленты: на светлых снимках иначе пропадают подписи сайта.
+     0 — снимки в полную силу, как в видео. */
+  --photo-strip-dim: 0.22;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+/* Большие фото — горизонтальная лента во всю высоту экрана.
+   Кадры идут встык и едут по горизонтали синхронно с вращением кольца:
+   один кадр ленты на один шаг орбиты. Смещение каждого кадра задаёт контроллер. */
+.photo-strip {
+  position: absolute;
+  inset: 0;
+  /* Медленное затухание — состояние покоя после остановки скролла. */
+  opacity: 0;
+  transition: opacity 700ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Во время прокрутки лента появляется быстро. */
+.photo-strip.is-visible {
+  opacity: 1;
+  transition-duration: 280ms;
+}
+
+.photo-strip__item {
+  --photo-strip-offset: 0;
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: var(--photo-strip-width);
+  height: 100%;
+  margin-left: calc(var(--photo-strip-width) / -2);
+  background-position: center;
+  background-size: cover;
+  visibility: hidden;
+  transform: translate3d(calc(var(--photo-strip-offset) * var(--photo-strip-width)), 0, 0);
+}
+
+/* Отрисовываем только те кадры, что рядом с экраном. */
+.photo-strip__item.is-near {
+  visibility: visible;
+}
+
+.photo-strip::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, var(--photo-strip-dim));
+  pointer-events: none;
+}
+
+/* Кольцо фотографий: радиус и размер кадра заданы в vmin,
+   поэтому вся композиция уменьшается пропорционально экрану. */
+.photo-ring {
+  --photo-ring-rotation: 0deg;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
+  width: 0;
+  height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.photo-ring__item {
+  --photo-ring-angle: 0deg;
+  --photo-ring-delay: 0ms;
+  /* Кадры проявляются по очереди после прелоадера: задержку каждого задаёт контроллер.
+     Базовое состояние — видимое, а backwards прячет кадр только на время ожидания:
+     если анимация почему-то не отработает, кольцо всё равно останется на экране. */
+  opacity: 1;
+  animation: photo-ring-appear 460ms cubic-bezier(0.33, 0, 0.2, 1) backwards;
+  animation-delay: calc(var(--ring-reveal-start) + var(--photo-ring-delay));
+  --photo-ring-position: calc(var(--photo-ring-angle) + var(--photo-ring-rotation));
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--photo-width);
+  height: var(--photo-height);
+  margin: calc(var(--photo-height) / -2) 0 0 calc(var(--photo-width) / -2);
+  /* Обратный поворот держит кадр вертикальным, как в макете. */
+  transform: rotate(var(--photo-ring-position)) translateY(calc(var(--photo-ring-radius) * -1))
+    rotate(calc(var(--photo-ring-position) * -1));
+}
+
+.photo-ring__image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.62;
+  transition:
+    opacity 450ms cubic-bezier(0.4, 0, 0.2, 1),
+    transform 450ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Кадр в верхней центральной точке орбиты — активный. */
+.photo-ring__item.is-active .photo-ring__image {
+  opacity: 1;
+  transform: scale(1.12);
+}
+
+.photo-ring__placeholder {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.site-label {
+  position: absolute;
+  /* Подписи — постоянный слой интерфейса: они остаются видны и поверх Detail View. */
+  z-index: 16;
+  display: block;
+  white-space: nowrap;
+  color: inherit;
+}
+
+/* Ссылки в подписях: внешний вид не меняется, только курсор. */
+.site-label--link {
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.site-text-roll {
+  --text-roll-duration: 360ms;
+  --text-roll-ease: cubic-bezier(0.76, 0, 0.24, 1);
+  --text-roll-line-height: 17px;
+  cursor: default;
+}
+
+/* Вступление вместо отдельного слоя-прелоадера: подписи страницы сами
+   играют загрузку, поэтому в конце нет подмены одного текста другим.
+
+   Шаги: 0–1.2с все три надписи проявляются вместе, 2.4–3.2с боковые гаснут,
+   3.2–4.3с имя уезжает наверх, дальше проступают данные кадра.
+   Появление вынесено в отдельную анимацию, общую для трёх надписей, —
+   так они включаются синхронно, с одной и той же кривой. */
+.intro-side {
+  position: absolute;
+  top: 50%;
+  z-index: 16;
+  white-space: nowrap;
+  transform: translateY(-50%);
+  animation:
+    intro-appear var(--intro-appear) ease backwards,
+    intro-side-out 800ms ease 2400ms forwards;
+  pointer-events: none;
+}
+
+.intro-side--year {
+  left: calc(50% - var(--photo-ring-radius) + var(--photo-width) * 1.6);
+}
+
+.intro-side--count {
+  right: calc(50% - var(--photo-ring-radius) + var(--photo-width) * 1.6);
+}
+
+.site-label--top-center {
+  /* Стартует по центру экрана и в конце уезжает на своё место сверху.
+     Считаем в dvh — той же единице, что и высота страницы: на телефоне vh
+     включает панели браузера, и имя оказывалось строкой ниже боковых надписей. */
+  --intro-shift: calc(50dvh - var(--page-pad-y) - 0.6em);
+  animation:
+    intro-appear var(--intro-appear) ease backwards,
+    intro-name-rise 1100ms cubic-bezier(0.76, 0, 0.24, 1) 3200ms backwards;
+}
+
+/* Данные кадра и остальной интерфейс проступают, когда центр освободился. */
+.site-label--middle-year,
+.site-label--middle-name,
+.site-label--middle-count,
+.site-label--bottom-left,
+.site-label--contact,
+.site-label--credit {
+  animation: intro-fade var(--intro-fade) ease backwards;
+  animation-delay: var(--intro-handoff);
+}
+
+@keyframes intro-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes intro-side-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes intro-fade {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes intro-name-rise {
+  from {
+    transform: translate(-50%, var(--intro-shift));
+  }
+
+  to {
+    transform: translate(-50%, 0);
+  }
+}
+
+/* Раскладка подписей по макету:
+   имя сверху по центру, контакты справа сверху, часы в свободном левом углу,
+   средняя линия проходит через круг: год у левого края кольца, название по центру,
+   номер кадра у правого края. */
+.site-label--top-left {
+  top: var(--page-pad-y);
+  left: var(--page-pad-x);
+}
+
+.site-label--top-center {
+  top: var(--page-pad-y);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.site-label--middle-year {
+  top: 50%;
+  left: calc(50% - var(--photo-ring-radius) + var(--photo-width) * 1.6);
+  transform: translateY(-50%);
+}
+
+.site-label--middle-name {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+}
+
+.site-label--middle-count {
+  top: 50%;
+  right: calc(50% - var(--photo-ring-radius) + var(--photo-width) * 1.6);
+  transform: translateY(-50%);
+  text-align: right;
+}
+
+.site-label--bottom-left {
+  bottom: var(--page-pad-y);
+  left: var(--page-pad-x);
+}
+
+/* Контакты: на большом экране сверху справа, на телефоне уезжают вниз. */
+.site-label--contact {
+  top: var(--page-pad-y);
+  right: var(--page-pad-x);
+  text-align: right;
+}
+
+/* Ссылка на автора: снизу справа, на телефоне — в левом углу. */
+.site-label--credit {
+  right: var(--page-pad-x);
+  bottom: var(--page-pad-y);
+  text-align: right;
+}
+
+/* Подпись автора не спорит с остальным интерфейсом. */
+.site-label--credit .site-text-roll {
+  opacity: 0.35;
+}
+
+/* Подсказка режима руки — над окнами трекера, той же типографикой. */
+.hand-hint {
+  position: absolute;
+  left: var(--page-pad-x);
+  /* Высота подписи Hand Tracker, оба окна, зазор между ними и воздух сверху. */
+  bottom: calc(var(--page-pad-y) + 24px + 2 * var(--hand-preview-height) + var(--hand-preview-gap) + 10px);
+  z-index: 16;
+  color: inherit;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateY(8px);
+  transition:
+    opacity 420ms cubic-bezier(0.4, 0, 0.2, 1),
+    transform 420ms cubic-bezier(0.4, 0, 0.2, 1);
+  pointer-events: none;
+}
+
+.hand-hint.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Detail View: крупный кадр с бесконечной вертикальной лентой.
+   Открывается кликом или pinch-жестом, боковые подписи остаются на местах. */
+.photo-detail {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  /* Фон прозрачный: под слоем остаётся чёрная страница и все её подписи. */
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 620ms cubic-bezier(0.76, 0, 0.24, 1),
+    visibility 0s linear 620ms;
+}
+
+.photo-detail.is-open {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity 620ms cubic-bezier(0.76, 0, 0.24, 1),
+    visibility 0s;
+}
+
+/* Три слота по кругу: их положение задаёт контроллер, они и дают бесконечность. */
+.photo-detail__slot {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 9vh 13vw;
+  will-change: transform;
+}
+
+.photo-detail__image {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  /* Пропорции кадра не трогаем: вертикальные, горизонтальные и квадратные — как есть. */
+  object-fit: contain;
+  transform: scale(0.96);
+  transition: transform 620ms cubic-bezier(0.76, 0, 0.24, 1);
+}
+
+/* Ощущение приближения к кадру, а не всплывающего окна. */
+.photo-detail.is-open .photo-detail__image {
+  transform: scale(1);
+}
+
+/* В Detail View пропадает только кольцо с лентой — подписи остаются на местах. */
+.photographer-page.is-detail .photo-gallery {
+  opacity: 0;
+  visibility: hidden;
+  transform: scale(1.08);
+  transition:
+    opacity 620ms cubic-bezier(0.76, 0, 0.24, 1),
+    transform 620ms cubic-bezier(0.76, 0, 0.24, 1),
+    visibility 0s linear 620ms;
+}
+
+.photo-gallery {
+  transition:
+    opacity 620ms cubic-bezier(0.76, 0, 0.24, 1),
+    transform 620ms cubic-bezier(0.76, 0, 0.24, 1);
+}
+
+/* Два технических окна режима управления рукой/* Два технических окна режима управления рукой: правый нижний угол,
+   над подписью Hand Tracker. Появляются только когда режим включён и камера дала поток. */
+.hand-preview {
+  position: absolute;
+  left: var(--page-pad-x);
+  /* Над подписью Hand Tracker: её высота плюс воздух. */
+  bottom: calc(var(--page-pad-y) + 24px);
+  /* Окна режима руки видны и в Detail View — камеру и трекер не выключаем. */
+  z-index: 16;
+  display: flex;
+  flex-direction: column;
+  gap: var(--hand-preview-gap);
+  width: var(--hand-preview-width);
+  /* Окна ничего не перехватывают: ни скролл галереи, ни hover подписей. */
+  pointer-events: none;
+}
+
+.hand-preview__window {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1.45 / 1;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 2px;
+  background: #000;
+  opacity: 0;
+  transform: translateY(8px);
+  transition:
+    opacity 420ms cubic-bezier(0.4, 0, 0.2, 1),
+    transform 420ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.hand-preview.is-visible .hand-preview__window {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Нижнее окно подхватывается чуть позже — появление читается как одно движение. */
+.hand-preview.is-visible .hand-preview__window--camera {
+  transition-delay: 70ms;
+}
+
+.hand-preview__video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* Selfie-вид: изображение зеркалится, пропорции не тянутся. */
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+
+.hand-preview__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.site-label--button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+
+.text-roll__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@keyframes photo-ring-appear {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes text-roll-old-up {
+  to {
+    transform: translate3d(0, -105%, 0);
+  }
+}
+
+@keyframes text-roll-new-up {
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes text-roll-old-down {
+  to {
+    transform: translate3d(0, 105%, 0);
+  }
+}
+
+@keyframes text-roll-new-down {
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* На планшете в портрете и на телефонах окна не показываем совсем. */
+@media (max-width: 900px) {
+  .hand-preview,
+  .hand-hint {
+    display: none;
+  }
+}
+
+/* Порядок медиазапросов — от широкого к узкому, чтобы узкий перебивал широкий. */
+@media (max-width: 1919px) {
+  .photographer-page {
+    font-size: 11px;
+  }
+
+  .site-text-roll {
+    --text-roll-line-height: 13px;
+  }
+}
+
+@media (max-width: 760px) {
+  :root {
+    --page-pad-x: 10px;
+    --page-pad-y: 10px;
+  }
+
+  .photographer-page {
+    font-size: 10px;
+  }
+
+  .site-text-roll {
+    --text-roll-line-height: 12px;
+  }
+
+  /* На телефоне половина ширины — это слишком узкая полоска,
+     поэтому кадр ленты занимает весь экран. */
+  .photo-gallery {
+    --photo-strip-width: 100vw;
+  }
+
+  /* На узком экране кольцо и кадры компактнее. */
+  :root {
+    --photo-ring-radius: 34vmin;
+    --photo-width: 3.5vmin;
+    --photo-height: 4.6vmin;
+  }
+
+  /* На телефоне кадру нужно больше места, подписи при этом остаются на местах. */
+  .photo-detail__slot {
+    padding: 8vh 5vw;
+  }
+
+  /* На узком экране средняя линия разводится до краёв страницы,
+     иначе год и номер кадра жмутся к названию, а надписи вступления
+     налезают на имя. */
+  .site-label--middle-year,
+  .intro-side--year {
+    left: var(--page-pad-x);
+  }
+
+  .site-label--middle-count,
+  .intro-side--count {
+    right: var(--page-pad-x);
+  }
+
+  /* Режима руки на телефоне нет, его место в левом углу занимает автор,
+     а контакты спускаются в правый нижний угол. */
+  .site-label--bottom-left {
+    display: none;
+  }
+
+  .site-label--contact {
+    top: auto;
+    bottom: var(--page-pad-y);
+  }
+
+  .site-label--credit {
+    right: auto;
+    left: var(--page-pad-x);
+    text-align: left;
+  }
+
+  }
+
+@media (max-width: 420px) {
+  }
+
+@media (prefers-reduced-motion: reduce) {
+  .intro-side {
+    display: none;
+  }
+
+  .site-label--top-center,
+  .site-label--middle-year,
+  .site-label--middle-name,
+  .site-label--middle-count,
+  .site-label--bottom-left,
+  .site-label--contact,
+  .site-label--credit {
+    animation: none;
+  }
+
+  .photo-ring__item {
+    opacity: 1;
+    animation: none;
+  }
+
+  .text-roll__slot--old .text-roll__glyph,
+  .text-roll__slot--new .text-roll__glyph {
+    animation-duration: 1ms;
+  }
+}

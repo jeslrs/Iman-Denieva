@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Fullscreen cinematic preloader for photographer Iman Denieva."
+    />
+    <title>Iman Denieva Portfolio</title>
+    <link rel="stylesheet" href="./src/styles.css" />
+  </head>
+  <body>
+    <div id="root">
+      <main class="photographer-page" aria-label="Iman Denieva portfolio">
+        <div class="photo-gallery" data-photo-gallery>
+          <div class="photo-strip" aria-hidden="true"></div>
+          <ul class="photo-ring" data-photo-ring aria-label="Фотографии Iman Denieva"></ul>
+        </div>
+        <a
+          class="site-label site-label--top-center site-label--link"
+          data-node-id="12:151"
+          href="https://www.instagram.com/sosoriiiii/"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <span class="text-roll site-text-roll is-hoverable" data-text-roll data-from="Iman Denieva" data-to="Iman Denieva">
+            <span class="text-roll__sr">Iman Denieva</span>
+          </span>
+        </a>
+        <a
+          class="site-label site-label--contact site-label--link"
+          data-node-id="12:156"
+          href="https://www.instagram.com/sosoriiiii/"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <span class="text-roll site-text-roll is-hoverable" data-text-roll data-from="Contact me" data-to="Contact me">
+            <span class="text-roll__sr">Contact me</span>
+          </span>
+        </a>
+        <span class="intro-side intro-side--year" aria-hidden="true">Fashion photographer</span>
+        <span class="intro-side intro-side--count" aria-hidden="true">Portfolio Website</span>
+        <span class="site-label site-label--middle-year">
+          <span class="text-roll site-text-roll is-hoverable" data-text-roll data-from="2022" data-to="2022">
+            <span class="text-roll__sr">2022</span>
+          </span>
+        </span>
+        <span class="site-label site-label--middle-name" data-node-id="12:155">
+          <span class="text-roll site-text-roll is-hoverable" data-text-roll data-from="Untitled / Editorial" data-to="Untitled / Editorial">
+            <span class="text-roll__sr">Untitled / Editorial</span>
+          </span>
+        </span>
+        <span class="site-label site-label--middle-count" data-node-id="12:154">
+          <span class="text-roll site-text-roll is-hoverable" data-text-roll data-from="1 / 28" data-to="1 / 28">
+            <span class="text-roll__sr">1 / 28</span>
+          </span>
+        </span>
+        <button
+          type="button"
+          class="site-label site-label--bottom-left site-label--link site-label--button"
+          data-node-id="12:153"
+          data-hand-mode-toggle
+          aria-pressed="false"
+        >
+          <span class="text-roll site-text-roll is-hoverable" data-text-roll data-from="Hand control active" data-to="Hand control active">
+            <span class="text-roll__sr">Hand control active</span>
+          </span>
+        </button>
+        <a
+          class="site-label site-label--credit site-label--link"
+          href="https://www.instagram.com/lu.keddo/"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <span class="text-roll site-text-roll is-hoverable" data-text-roll data-from="Web developer" data-to="Web developer">
+            <span class="text-roll__sr">Web developer</span>
+          </span>
+        </a>
+        <div class="hand-hint" data-hand-hint>Move your hand to explore</div>
+        <div class="hand-preview" data-hand-preview aria-hidden="true">
+          <div class="hand-preview__window hand-preview__window--tracker">
+            <canvas class="hand-preview__canvas" data-hand-canvas></canvas>
+          </div>
+          <div class="hand-preview__window hand-preview__window--camera">
+            <video class="hand-preview__video" data-hand-video autoplay muted playsinline></video>
+          </div>
+        </div>
+      </main>
+
+      <div class="photo-detail" data-photo-detail aria-hidden="true">
+        <div class="photo-detail__slot"><img class="photo-detail__image" alt="" decoding="async" /></div>
+        <div class="photo-detail__slot"><img class="photo-detail__image" alt="" decoding="async" /></div>
+        <div class="photo-detail__slot"><img class="photo-detail__image" alt="" decoding="async" /></div>
+      </div>
+
+    </div>
+
+    <script type="module">
+      import { createRingGallery } from "./src/gallery/ringGallery.js";
+      import { createDetailView } from "./src/gallery/detailView.js";
+      import { getPhotoName, getPhotoYear } from "./src/config/photoTitles.js";
+      import { createHandModePreview } from "./src/hand/handPreviewStandalone.js";
+
+      (() => {
+        // Живые надписи: часы справа сверху и счётчик кадров справа по центру.
+        const rolls = new Map();
+        let activeIndex = 0;
+        let photoTotal = 28;
+
+        const setRollText = (selector, text) => {
+          const roll = document.querySelector(`${selector} [data-text-roll]`);
+          const controller = roll ? rolls.get(roll) : null;
+
+          if (controller) controller.setText(text);
+        };
+
+        // Справа — номер кадра, слева — его подпись; обе меняются вместе с активным кадром.
+        const updateActiveLabels = () => {
+          setRollText(".site-label--middle-count", `${activeIndex + 1} / ${photoTotal}`);
+          setRollText(".site-label--middle-year", getPhotoYear(activeIndex));
+          setRollText(".site-label--middle-name", getPhotoName(activeIndex));
+        };
+
+        // Фотографии для статичного превью берутся из assets/photos/ по номеру кадра:
+        // 01.jpg, 02.jpg ... 28.jpg (можно png или webp). Если файла нет — остаётся пустой слот.
+        const photoSlotCount = 28;
+        const photoExtensions = ["jpg", "png", "webp"];
+        // Версия картинок. Поднимите число после замены фотографий —
+        // иначе браузер покажет старые из кэша.
+        const photoVersion = 4;
+
+        const fillSlot = (item, index) => {
+          const name = String(index + 1).padStart(2, "0");
+          const image = document.createElement("img");
+          let attempt = 0;
+
+          image.className = "photo-ring__image";
+          image.alt = "";
+          image.decoding = "async";
+
+          image.addEventListener("load", () => {
+            item.replaceChildren(image);
+          });
+
+          image.addEventListener("error", () => {
+            attempt += 1;
+
+            if (attempt < photoExtensions.length) {
+              image.src = `./assets/photos/${name}.${photoExtensions[attempt]}?v=${photoVersion}`;
+            }
+          });
+
+          image.src = `./assets/photos/${name}.${photoExtensions[0]}?v=${photoVersion}`;
+        };
+
+        const galleryRoot = document.querySelector("[data-photo-gallery]");
+        let gallery = null;
+        let handGestures = null;
+        const ring = document.querySelector("[data-photo-ring]");
+
+        if (ring) {
+          const step = 360 / photoSlotCount;
+          const items = [];
+
+          for (let index = 0; index < photoSlotCount; index += 1) {
+            const item = document.createElement("li");
+            const placeholder = document.createElement("span");
+
+            item.className = "photo-ring__item";
+            item.style.setProperty("--photo-ring-angle", `${step * index}deg`);
+            placeholder.className = "photo-ring__placeholder";
+            placeholder.setAttribute("aria-hidden", "true");
+            item.append(placeholder);
+            ring.append(item);
+            fillSlot(item, index);
+            items.push(item);
+          }
+
+          const strip = galleryRoot.querySelector(".photo-strip");
+          const stripItems = [];
+
+          for (let index = 0; index < photoSlotCount; index += 1) {
+            const stripItem = document.createElement("div");
+
+            stripItem.className = "photo-strip__item";
+            strip.append(stripItem);
+            stripItems.push(stripItem);
+          }
+
+          gallery = createRingGallery({
+            ring,
+            items,
+            strip,
+            stripItems,
+            // Большое фото берём из full/ — оно во всю высоту экрана.
+            getBackdropSource: (index) =>
+              `./assets/photos/full/${String(index + 1).padStart(2, "0")}.jpg?v=${photoVersion}`,
+            onActiveChange: (index, total) => {
+              activeIndex = index;
+              photoTotal = total;
+              updateActiveLabels();
+            },
+          });
+        }
+
+        const slotDelays = [0, 18, 8, 26, 14, 34, 22, 40];
+        const slotGroupOffset = 44;
+
+        const getSlotDelay = (index) => {
+          return slotDelays[index % slotDelays.length] + Math.floor(index / slotDelays.length) * slotGroupOffset;
+        };
+
+        const createMeasure = (roll, text) => {
+          const measure = document.createElement("span");
+          measure.className = "text-roll__measure";
+          measure.setAttribute("aria-hidden", "true");
+          measure.textContent = text;
+          roll.append(measure);
+
+          return measure;
+        };
+
+        const measureText = (measure) => {
+          const text = measure.textContent ?? "";
+          const textNode = measure.firstChild;
+          const range = document.createRange();
+
+          const getPrefixWidth = (index) => {
+            if (index <= 0 || !textNode) return 0;
+            range.setStart(textNode, 0);
+            range.setEnd(textNode, index);
+            return range.getBoundingClientRect().width;
+          };
+
+          const chars = Array.from({ length: text.length }, (_, index) => {
+            const x = getPrefixWidth(index);
+            const nextX = getPrefixWidth(index + 1);
+
+            return {
+              char: text[index],
+              width: nextX - x,
+              x,
+            };
+          });
+
+          range.detach();
+
+          return {
+            chars,
+            width: measure.getBoundingClientRect().width,
+          };
+        };
+
+        const appendSlot = (stage, metric, index, direction, tone) => {
+          const slot = document.createElement("span");
+          const glyph = document.createElement("span");
+
+          slot.className = `text-roll__slot text-roll__slot--${tone} text-roll__slot--${direction}`;
+          slot.style.setProperty("--text-roll-char-width", `${metric.width}px`);
+          slot.style.setProperty("--text-roll-char-x", `${metric.x}px`);
+          slot.style.setProperty("--text-roll-slot-delay", `${getSlotDelay(index)}ms`);
+          glyph.className = "text-roll__glyph";
+          glyph.textContent = metric.char ?? "\u00A0";
+          slot.append(glyph);
+          stage.append(slot);
+        };
+
+        document.querySelectorAll("[data-text-roll]").forEach((roll) => {
+          const from = roll.getAttribute("data-from") ?? "";
+          const to = roll.getAttribute("data-to") ?? "";
+          const fromMeasure = createMeasure(roll, from);
+          const toMeasure = createMeasure(roll, to);
+          let signature = "";
+
+          // Ширины символов зависят от font-size и загруженного шрифта,
+          // поэтому пересобираем маски при изменении метрик, а не только на старте.
+          const sync = () => {
+            const fromMetrics = measureText(fromMeasure);
+            const toMetrics = measureText(toMeasure);
+            const nextSignature = JSON.stringify([fromMetrics, toMetrics]);
+
+            if (nextSignature === signature) return;
+
+            signature = nextSignature;
+
+            const stage = document.createElement("span");
+            const slotCount = Math.max(fromMetrics.chars.length, toMetrics.chars.length);
+
+            stage.className = "text-roll__stage";
+            stage.setAttribute("aria-hidden", "true");
+            roll.style.setProperty("--text-roll-width", `${Math.max(fromMetrics.width, toMetrics.width)}px`);
+
+            for (let index = 0; index < slotCount; index += 1) {
+              const direction = index % 2 === 0 ? "up" : "down";
+              const fromMetric = fromMetrics.chars[index];
+              const toMetric = toMetrics.chars[index];
+
+              if (fromMetric) appendSlot(stage, fromMetric, index, direction, "old");
+              if (toMetric) appendSlot(stage, toMetric, index, direction, "new");
+            }
+
+            roll.querySelector(".text-roll__stage")?.remove();
+            roll.append(stage);
+          };
+
+          // Текст живых надписей (часы, счётчик кадров) меняется на ходу — пересобираем маски.
+          const setText = (text) => {
+            if (fromMeasure.textContent === text) return;
+
+            fromMeasure.textContent = text;
+            toMeasure.textContent = text;
+
+            const screenReaderText = roll.querySelector(".text-roll__sr");
+
+            if (screenReaderText) screenReaderText.textContent = text;
+
+            sync();
+          };
+
+          rolls.set(roll, { sync, setText });
+
+          sync();
+
+          const observer = new ResizeObserver(sync);
+
+          observer.observe(fromMeasure);
+          observer.observe(toMeasure);
+          window.addEventListener("resize", sync);
+          window.addEventListener("orientationchange", sync);
+          // На телефоне панели браузера схлопываются без события resize —
+          // ловим это через visualViewport, иначе метрики останутся старыми.
+          window.visualViewport?.addEventListener("resize", sync);
+          document.fonts?.ready.then(sync);
+        });
+
+        // Detail View: крупный кадр с бесконечной вертикальной лентой.
+        const page = document.querySelector(".photographer-page");
+        const detailRoot = document.querySelector("[data-photo-detail]");
+        const fullSource = (index) =>
+          `./assets/photos/full/${String(index + 1).padStart(2, "0")}.jpg?v=${photoVersion}`;
+
+        const detail = createDetailView({
+          root: detailRoot,
+          slots: Array.from(detailRoot.querySelectorAll(".photo-detail__slot")),
+          getSource: fullSource,
+          getCount: () => photoTotal,
+          // Индекс общий с кольцом: подписи слева и справа обновляются те же.
+          onIndexChange: (index) => {
+            activeIndex = index;
+            updateActiveLabels();
+          },
+        });
+
+        const openPhoto = (index) => {
+          if (detail.isOpen() || index === null || index === undefined) return;
+
+          detail.open(index);
+          gallery?.setEnabled(false);
+          page?.classList.add("is-detail");
+          handGestures?.setDetail(true);
+        };
+
+        const closePhoto = () => {
+          if (!detail.isOpen()) return;
+
+          const index = detail.getIndex();
+
+          detail.close();
+          gallery?.setEnabled(true);
+          // Возвращаемся к кадру, на котором пользователь остановился в ленте.
+          gallery?.goToIndex(index);
+          page?.classList.remove("is-detail");
+          handGestures?.setDetail(false);
+        };
+
+        // Клик в любом месте возвращает в галерею — отдельной кнопки закрытия нет.
+        detailRoot?.addEventListener("click", closePhoto);
+        window.addEventListener("keydown", (event) => {
+          if (event.key === "Escape") closePhoto();
+        });
+
+        // Клик по миниатюре открывает её, клик мимо — активный кадр.
+        galleryRoot?.addEventListener("click", (event) => {
+          const items = Array.from(document.querySelectorAll(".photo-ring__item"));
+          const clicked = event.target.closest(".photo-ring__item");
+          const index = clicked ? items.indexOf(clicked) : activeIndex;
+
+          if (index >= 0) openPhoto(index);
+        });
+
+        // Режим управления рукой: камера и MediaPipe стартуют только по нажатию.
+        const handToggle = document.querySelector("[data-hand-mode-toggle]");
+        const handRoot = document.querySelector("[data-hand-preview]");
+        const handHint = document.querySelector("[data-hand-hint]");
+
+        if (handToggle && handRoot) {
+          handGestures = createHandModePreview({
+            root: handRoot,
+            video: handRoot.querySelector("[data-hand-video]"),
+            canvas: handRoot.querySelector("[data-hand-canvas]"),
+            onRotate: (degrees) => gallery?.rotateBy(degrees),
+            onNavigate: (units) => detail.scrollByUnits(units),
+            onSelect: () => openPhoto(gallery?.getActiveIndex()),
+            onBack: () => closePhoto(),
+            onStateChange: (state) => {
+              const isOn = state === "requesting" || state === "ready" || state === "tracker-error";
+
+              handToggle.setAttribute("aria-pressed", isOn ? "true" : "false");
+              handHint?.classList.toggle("is-visible", isOn);
+              setRollText(".site-label--bottom-left", isOn ? "Back to cursor" : "Hand control active");
+            },
+          });
+
+          handToggle.addEventListener("click", () => handGestures.toggle());
+        }
+
+        updateActiveLabels();
+
+      })();
+    </script>
+  </body>
+</html>
